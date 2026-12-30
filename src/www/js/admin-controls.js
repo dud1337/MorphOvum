@@ -121,6 +121,9 @@ export class AdminControls {
   
   // Update toggle button icons based on current state
   updateToggleButtonStates() {
+    // The buttons only show after unlocking, so don't ask the server before that
+    if (!this.lockButton.classList.contains('unlocked')) return
+
     // Check music status
     fetch('./api/music/currenttrack')
       .then(response => response.json())
