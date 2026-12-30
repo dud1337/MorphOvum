@@ -2,6 +2,14 @@
 
 import { copyToClipboard, checkAndApplyTicker, updateMetadata } from './utils.js'
 
+// Track names come from file tags, so they must never be treated as HTML
+function setLabelText(label, text) {
+  const span = document.createElement('span')
+  span.className = 'label-text'
+  span.textContent = text
+  label.replaceChildren(span)
+}
+
 export class TrackManager {
   constructor() {
     this.spectrumSongLabel = document.getElementById('spectrum-song-label')
@@ -16,7 +24,7 @@ export class TrackManager {
           // Remove ticker class first to reset animation
           this.spectrumSongLabel.classList.remove('ticker')
           const songText = '♫ ' + json.msg
-          this.spectrumSongLabel.innerHTML = '<span class="label-text">' + songText + '</span>'
+          setLabelText(this.spectrumSongLabel, songText)
           this.spectrumSongLabel.dataset.fullText = json.msg
           checkAndApplyTicker(this.spectrumSongLabel)
           
@@ -44,7 +52,7 @@ export class TrackManager {
           // Remove ticker class first to reset animation
           this.spectrumAmbienceLabel.classList.remove('ticker')
           const ambienceText = '☮ ' + json.msg
-          this.spectrumAmbienceLabel.innerHTML = '<span class="label-text">' + ambienceText + '</span>'
+          setLabelText(this.spectrumAmbienceLabel, ambienceText)
           this.spectrumAmbienceLabel.dataset.fullText = json.msg
           checkAndApplyTicker(this.spectrumAmbienceLabel)
         } else {

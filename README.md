@@ -68,7 +68,8 @@ services:
 #           - /path/to/your/playlists:/fm/playlists
 #           - /path/to/your/config_dir:/fm/conf
         environment:
-        	- MORPH_OVUM_PASSWORD=changeme	# not used if config_dir is given
+        	- MORPH_OVUM_PASSWORD=changeme	# set your own, it won't start with this one. Not used if config_dir is given
+#        	- MORPH_OVUM_TRUSTED_PROXIES=1	# if you run another proxy (e.g. for HTTPS) in front
         	- TZ="Europe/Zurich"
 ```
 1. To start your Morph Ovum server run
@@ -89,13 +90,13 @@ curl http://127.0.0.1:8080/api/music/current/track
 curl http://127.0.0.1:8080/api/ambience/current/playlist
 {"msg": "ok!", "data": ["ambience/icmusic__thunderstorm_short.mp3", "ambience/lurpsis__lit_fireplace.mp3"]}
 ```
-5. To log in as admin with the default password
+5. To log in as admin (here the password is `correct horse`)
 ```
-printf 'changeme' | sha256sum
-057ba03d6c44104863dc7361fe4578965d1887360f90a0895882e58a6248fc86  -
+printf 'correct horse' | sha256sum
+4104d36f8da2c254349f85836793ebe029e0c957063a34c91c2e9203187b5631  -
 curl http://127.0.0.1:8080/admin
 {"msg": "you are not admin", "data": false}
-curl -c /tmp/morphovum_cookie_test -d "password_hash=057ba03d6c44104863dc7361fe4578965d1887360f90a0895882e58a6248fc86" http://127.0.0.1:8080/api/admin
+curl -c /tmp/morphovum_cookie_test -d "password_hash=4104d36f8da2c254349f85836793ebe029e0c957063a34c91c2e9203187b5631" http://127.0.0.1:8080/api/admin
 {"msg": "ok!"}
 curl -b /tmp/morphovum_cookie_test http://127.0.0.1:8080/api/admin
 {"msg": "ok! you are admin", "data": true}
@@ -111,15 +112,23 @@ curl -b /tmp/cookie http://127.0.0.1:8080/api/music/wp/ -d "url=https://www.yout
 **Docker docker-compose.yaml**
 ```
     environment:
-      - MORPH_OVUM_PASSWORD=changeme
+      - MORPH_OVUM_PASSWORD=your-own-password
 ```
 **Python config.yaml**
 ```yaml
 # 1. Administration.
 # admin_password: Sets password for admin commands
 # 
-admin_password: changeme
+admin_password: your-own-password
 ```
+Morph Ovum does not start while the password is `changeme`. It needs at least 8 characters.
+
+**Running behind another proxy**
+
+If a proxy of yours (*e.g. Caddy or Traefik for HTTPS*) sits in front of Morph Ovum, set `MORPH_OVUM_TRUSTED_PROXIES=1`, or
+`trusted_proxies: 1` in your `config.yaml`. Without it, all visitors share one login limit, so a stranger's wrong guesses can
+lock you out for a minute. Leave it at 0 if visitors can also reach Morph Ovum directly, as they could then fake their address.
+Use HTTPS for any instance that is reachable from the internet, since the login is readable on the way otherwise.
 
 To create an admin session the user sends a POST request to /admin resource on the API is sent with the SHA256 
 hash of the set password. See the [API Documentation](#api-documentation) and [Quickstart Guide](#tldr-quickstart-guide) for usage details.
@@ -258,6 +267,7 @@ websockets
 | `src/main.py` | File to run to start Morph Ovum |
 | `src/io_functions.py` | Handles user input |
 | `src/player_backend.py` | Defines audio players classes, threads, and their functions |
+| `src/client_address.py` | Works out visitors' addresses for the per-visitor limits |
 | `src/flask_resources.py` | Generate Flask Resources from io functions |
 | `src/www/index.html` | Web UI main file |
 | `src/www/js/` | Web UI JavaScript modules |

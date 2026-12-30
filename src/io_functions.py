@@ -32,9 +32,10 @@ def busy(func, *args, **kwargs):
         return {'msg':'Busy. Please try again', 'err':True, 'data':None}
     else:
         io_instance.busy = True
-        out = func(*args, **kwargs)
-        io_instance.busy = False
-        return out
+        try:
+            return func(*args, **kwargs)
+        finally:
+            io_instance.busy = False
 
 def busy_flag(func):
     '''adds the is_busy_method attribute'''
@@ -110,16 +111,28 @@ class InputHandler:
     def make_output_data(self, msg, err=False, data=None):
         return {'err':err, 'msg':msg, 'data':data}
 
+    def playlist_path(self, playlist):
+        '''Full path of a playlist, or None if it would be outside of the playlist directory'''
+        base_dir = os.path.abspath(self.audio_players.config_data['playlist_dir'])
+        path = os.path.abspath(os.path.join(base_dir, playlist))
+        if '\0' in playlist or path == base_dir or os.path.commonpath((path, base_dir)) != base_dir:
+            return None
+        return path
+
     def ls_funcs(self, directory, music_or_ambience, ls_type):
         '''Deals with listing, playing, cuing and appending files or directories to various players'''
         base_dir = self.audio_players.config_data['audio_dirs'][music_or_ambience]
         path = os.path.join(base_dir, directory)
+        real_base_dir = os.path.realpath(base_dir)
 
-        if os.path.commonprefix((os.path.realpath(path), base_dir)) != base_dir:
+        if '\0' in directory or os.path.commonpath((os.path.realpath(path), real_base_dir)) != real_base_dir:
             return self.make_output_data('directory traversal detected', err=True)
 
         if not os.path.exists(path):
             return self.make_output_data('no file or directory named "' + directory + '"', err=True)
+
+        if ls_type != 'ls' and os.path.isdir(path) and not player_backend.audio_file_dir_walk(path, just_one=True):
+            return self.make_output_data('no audio files in "' + directory + '"', err=True)
 
         mp = getattr(self.audio_players, 'mp_' + music_or_ambience)
         ml = getattr(self.audio_players, 'ml_' + music_or_ambience)
@@ -167,9 +180,10 @@ class InputHandler:
                 return self.make_output_data('YouTube url "' + url + '" abnormal', err=True)
 
         try:
-            r = requests.get(url)
-            if r.status_code != 200:
-                return self.make_output_data('url ' + url + ' returned status code ' + str(r.status_code), err=True)
+            # stream=True reads only the headers. Internet radio never ends, so its body must not be downloaded
+            with requests.get(url, stream=True, timeout=10) as r:
+                if r.status_code != 200:
+                    return self.make_output_data('url ' + url + ' returned status code ' + str(r.status_code), err=True)
         except requests.exceptions.RequestException as e:
             return self.make_output_data('GET request to url ' + url + ' failed with error message: ' + str(e), err=True)
 
@@ -385,13 +399,12 @@ class InputHandler:
         try:
             playlist_number = int(playlist)
             playlist = sorted(os.listdir(self.audio_players.config_data['playlist_dir']))[playlist_number - 1]
+        except (ValueError, IndexError):
+            pass
 
-            path = os.path.join(self.audio_players.config_data['playlist_dir'], playlist)
-        except:
-            path = os.path.join(self.audio_players.config_data['playlist_dir'], playlist)
-
-        if not os.path.isfile(path):
-            return self.make_output_data('"' + path + '" is not a file', err=True)
+        path = self.playlist_path(playlist)
+        if not path or not os.path.isfile(path):
+            return self.make_output_data('"' + playlist + '" is not a playlist', err=True)
         else:
             player_backend.modify_media_list(
                 path,
@@ -407,9 +420,12 @@ class InputHandler:
     @patience_flag
     def playlist_save(self, playlist=''):
         '''Save the current music playlist to the playlist's dir as an m3u'''
+        path = self.playlist_path(f'{playlist}.m3u')
+        if not playlist or not path:
+            return self.make_output_data('"' + playlist + '" is not a valid playlist name', err=True)
+
         ml = self.audio_players.ml_music
-        output_data = []
-        with open(os.path.join(self.audio_players.config_data['playlist_dir'], f'{playlist}.m3u'), 'w+') as f:
+        with open(path, 'w+') as f:
             f.write('#EXTM3U')
             for media in ml:
                 f.write('\n#EXTINF:,' + media.get_mrl())
@@ -427,13 +443,12 @@ class InputHandler:
         try:
             playlist_number = int(playlist)
             playlist = sorted(os.listdir(self.audio_players.config_data['playlist_dir']))[playlist_number - 1]
+        except (ValueError, IndexError):
+            pass
 
-            path = os.path.join(self.audio_players.config_data['playlist_dir'], playlist)
-        except:
-            path = os.path.join(self.audio_players.config_data['playlist_dir'], playlist)
-
-        if not os.path.isfile(path):
-            return self.make_output_data('"' + path + '" is not a file', err=True)
+        path = self.playlist_path(playlist)
+        if not path or not os.path.isfile(path):
+            return self.make_output_data('"' + playlist + '" is not a playlist', err=True)
         else:
             os.remove(path)
             return self.make_output_data(f'ok! deleted playlist: {playlist}')

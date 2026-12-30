@@ -17,6 +17,5 @@ pulseaudio -D
 
 pacmd load-module module-null-sink sink_name=virtual sink_properties=device.description=virtual
 pacmd set-default-sink virtual
-sed -i -r "s/changeme/$MORPH_OVUM_PASSWORD/g" /fm/src/default-config.yaml
 
 python3 main.py -c /fm/conf/config.yaml

@@ -34,19 +34,19 @@ function request_function_generator(api_metadata) {
 			var xhttp = new XMLHttpRequest();
 			xhttp.onreadystatechange = function() {
 				if (this.readyState == 4 && this.status == 200) {
-					document.getElementById(api_metadata.name + '_resp').innerHTML = this.responseText;
+					document.getElementById(api_metadata.name + '_resp').textContent = this.responseText;
 				}
 			}
 			xhttp.open("POST", "/api/" + resource, true);
 			xhttp.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-			xhttp.send(api_metadata.argument + '=' + document.getElementById(api_metadata.name + '_arg').value);
+			xhttp.send(api_metadata.argument + '=' + encodeURIComponent(document.getElementById(api_metadata.name + '_arg').value));
 		}
 	} else {
 		function request_function() {
 			var xhttp = new XMLHttpRequest();
 			xhttp.onreadystatechange = function() {
 				if (this.readyState == 4 && this.status == 200) {
-					document.getElementById(api_metadata.name + '_resp').innerHTML = this.responseText;
+					document.getElementById(api_metadata.name + '_resp').textContent = this.responseText;
 				}
 			}
 			xhttp.open("GET", "/api/" + resource, true);
@@ -64,7 +64,7 @@ function create_api_table_row(api_metadata, container, admin) {
     
     var descr_td = document.createElement("td");
     descr_td.id = api_metadata.name + "_description";
-    descr_td.innerHTML = api_metadata["description"];
+    descr_td.textContent = api_metadata["description"];
     descr_td.classList.add("td_description");
     api_func_tr.appendChild(descr_td);
     
@@ -102,7 +102,7 @@ function create_api_table_row(api_metadata, container, admin) {
 			var xhttp = new XMLHttpRequest();
 			xhttp.onreadystatechange = function() {
 				if (this.readyState == 4 && this.status == 200) {
-					document.getElementById(api_metadata.name + '_resp').innerHTML = this.responseText;
+					document.getElementById(api_metadata.name + '_resp').textContent = this.responseText;
 				}
 			}
 			xhttp.open("POST", "/api/" + api_metadata.resource, true);

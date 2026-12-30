@@ -17,8 +17,7 @@ import flask_resources
 import os
 from flask import Flask, make_response
 from flask_restful import Api
-from string import ascii_uppercase, digits
-from random import choice
+from secrets import token_hex
 from optparse import OptionParser
 
 ascii_splash = r'''
@@ -61,8 +60,11 @@ else:
 ######################################################################
 app = Flask(__name__)
 api = Api(app)
-app.secret_key = ''.join(choice(ascii_uppercase + digits) for _ in range(100))
+app.secret_key = token_hex(32)
 app.url_map.strict_slashes = False
+app.config['TRUSTED_PROXIES'] = config_data['trusted_proxies']
+#   Cookie, cross-site and browser header protections
+flask_resources.secure_app(app)
 #   Required to limits requests to admin panel
 flask_resources.limiter.init_app(app)
 
