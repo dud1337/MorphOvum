@@ -1,0 +1,6 @@
+# PulseAudio setup for the container. There is no sound card: VLC plays into
+# this virtual sink and streams from it.
+# Only a local socket is opened, nothing on the network.
+load-module module-native-protocol-unix
+load-module module-null-sink sink_name=virtual sink_properties=device.description=virtual
+set-default-sink virtual

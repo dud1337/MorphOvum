@@ -1,4 +1,4 @@
-FROM jess/pulseaudio
+FROM debian:trixie-slim
 
 LABEL org.opencontainers.image.source="https://github.com/dud1337/morphovum"
 LABEL org.opencontainers.image.url="https://hub.docker.com/r/dud1337/morphovum"
@@ -23,7 +23,17 @@ USER root
 EXPOSE 8080
 
 # Install VLC, Pulse Audio, nginx, and supervisor
-RUN apt update && apt install -y vlc python3-pip nginx supervisor
+RUN apt-get update \
+    && apt-get install -y ca-certificates tzdata pulseaudio pulseaudio-utils vlc python3-pip nginx supervisor \
+    && rm -rf /var/lib/apt/lists/*
+
+# The user that PulseAudio and Morph Ovum run as. Keep uid 1000, so that
+# playlist directories mounted from the host stay writable
+ENV HOME=/home/pulseaudio
+RUN useradd --uid 1000 --create-home --home-dir $HOME --shell /bin/sh pulseaudio
+COPY src/confs/pulse.pa /etc/pulse/default.pa
+COPY src/confs/pulse-client.conf /etc/pulse/client.conf.d/morphovum.conf
+COPY src/confs/pulse-daemon.conf /etc/pulse/daemon.conf.d/morphovum.conf
 
 # Prepare base directory
 RUN mkdir /fm

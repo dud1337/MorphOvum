@@ -262,6 +262,7 @@ websockets
 | `docker-compose.yaml` | Morph Ovum container instance configuration |
 | `requirements.txt` | Required python modules to pip install |
 | `/src/confs/nginx.conf` | Nginx reverse proxy configuration |
+| `/src/confs/pulse.pa`, `pulse-client.conf`, `pulse-daemon.conf` | PulseAudio configuration |
 | `/src/confs/supervisord.conf` | Supervisor configuration to manage nginx, pulseaudio, and morphovum |
 | `src/default-config.yaml` | Default player instance configuration file |
 | `src/main.py` | File to run to start Morph Ovum |
