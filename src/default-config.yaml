@@ -15,7 +15,9 @@
 #         Config file
 
 # 1. Administration.
-# admin_password: Sets password for admin commands
+# admin_password: Sets password for admin commands. At least 8 characters
+#                 Morph Ovum does not start with the default 'changeme'
+#                 In this bundled file, MORPH_OVUM_PASSWORD replaces it if set
 # 
 admin_password: changeme
 
@@ -32,6 +34,14 @@ admin_password: changeme
 interface   : 0.0.0.0
 stream_port : 8138
 io_port     : 8139
+
+# trusted_proxies: how many proxies you run in front of Morph Ovum, e.g. 1 if
+#                  Caddy or Traefik handles HTTPS. Lets login limits tell visitors apart
+#                  Leave at 0 if visitors can also reach Morph Ovum directly
+#
+# Defaults to MORPH_OVUM_TRUSTED_PROXIES if set, otherwise 0
+#
+# trusted_proxies: 0
 
 # 3. Initial Players.
 # Which players are on initially

@@ -44,8 +44,9 @@ COPY src/confs/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 # Prepare subdirectories
 RUN mkdir /fm/ambience /fm/clips /fm/music /fm/playlists /fm/conf
-RUN chown pulseaudio:pulseaudio -R /fm \
-    && chmod 775 -R /fm
+# Only playlists are written to. The program and its config stay read-only to the app
+RUN chmod -R a+rX /fm \
+    && chown pulseaudio:pulseaudio /fm/playlists
 
 # Sync time
 RUN date

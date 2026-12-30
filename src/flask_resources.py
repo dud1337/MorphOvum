@@ -8,16 +8,57 @@
 #   4. Define Web UI resources
 #
 ######################################################################
-from flask import session, make_response
+from flask import current_app, request, session, make_response
+from flask.sessions import SecureCookieSessionInterface
 from flask_limiter import Limiter
-from flask_limiter.util import get_remote_address
 from flask_restful import Resource, reqparse
 from inspect import getfullargspec
 from hashlib import sha256
+from hmac import compare_digest
 from functools import partial
-import datetime
+from markupsafe import escape
+from client_address import client_address
 
-limiter = Limiter(key_func=get_remote_address)
+def visitor_address():
+    '''Behind nginx every request comes from loopback, so limits need the forwarded address'''
+    return client_address(
+        request.remote_addr or '127.0.0.1',
+        request.headers.getlist('X-Forwarded-For'),
+        current_app.config['TRUSTED_PROXIES']
+    )
+
+limiter = Limiter(key_func=visitor_address)
+
+CONTENT_SECURITY_POLICY = '; '.join([
+    "default-src 'self'",
+    "connect-src 'self' ws: wss:",
+    "style-src 'self' 'unsafe-inline'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'"
+])
+
+class SessionInterface(SecureCookieSessionInterface):
+    '''Marks the cookie Secure whenever the visitor came in over HTTPS'''
+    def get_cookie_secure(self, app):
+        return request.is_secure or request.headers.get('X-Forwarded-Proto') == 'https'
+
+def secure_app(app):
+    app.session_interface = SessionInterface()
+    app.config['SESSION_COOKIE_SAMESITE'] = 'Strict'
+
+    @app.after_request
+    def add_security_headers(response):
+        response.headers['Content-Security-Policy'] = CONTENT_SECURITY_POLICY
+        response.headers['X-Frame-Options'] = 'DENY'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['Referrer-Policy'] = 'same-origin'
+        return response
+
+def is_cross_site():
+    '''Browsers set this header themselves. Scripts and bots don't send it'''
+    return request.headers.get('Sec-Fetch-Site') in ('cross-site', 'same-site')
 
 
 ######################################################################
@@ -27,6 +68,8 @@ limiter = Limiter(key_func=get_remote_address)
 ######################################################################
 def admin_check(func=None, *args, **kwargs):
     '''wraps (via partial) @admin functions in io_functions'''
+    if is_cross_site():
+        return {'msg':'admin requests from other sites are not allowed', 'err':True, 'data':None}
     if 'admin' in session:
         return func(*args, **kwargs)
     else:
@@ -51,7 +94,7 @@ class Admin(Resource):
             help='The admin passwords SHA256 hash'
         )
         args = parser.parse_args()
-        if args.password_hash == self.hashed_pw:
+        if compare_digest(args.password_hash.encode('utf-8'), self.hashed_pw.encode('utf-8')):
             session['admin'] = True
             return {'msg':'ok!'}
         else:
@@ -164,13 +207,12 @@ def web_ui_adder(api):
 
 class WebUI_index(Resource):
     def get(self):
-        from flask import request
         with open('./www/index.html') as f:
             html_content = f.read()
         
         # Inject absolute URLs for Open Graph metadata (for social media crawlers)
         base_url = request.url_root.rstrip('/')
-        html_content = html_content.replace('{{BASE_URL}}', base_url)
+        html_content = html_content.replace('{{BASE_URL}}', str(escape(base_url)))
         
         response = make_response(html_content)
         response.headers['Content-Type'] = 'text/html'

@@ -27,12 +27,14 @@ import asyncio
 from threading import Thread
 from time import sleep, time
 from random import choice, normalvariate, shuffle
-from urllib.parse import unquote
+from collections import Counter
+from urllib.parse import parse_qs, unquote, urlsplit
 import yaml
 
 import websockets
 from websockets.protocol import State
 import vlc
+from client_address import client_address, is_public
 #   "media list player is a layer of inconvenience that you're better off not using"
 #               - anon, #VideoLAN:matrix.org #videolan at freenode or irc.videolan.org
 
@@ -75,7 +77,12 @@ def check_type(key, validator_conf, test_conf):
     return False
 
 def check_password(password):
-    '''Check password is long enough'''
+    '''Check password is long enough and has been changed'''
+    if password == 'changeme':
+        # stdout, so that it shows up in the output of docker logs
+        print('Error: admin_password is still the default "changeme". Morph Ovum will not start until you set your own.')
+        print('       Set MORPH_OVUM_PASSWORD, or admin_password if you use your own config.yaml')
+        return True
     if len(password) < 8:
         eprint('Error: admin_password is required to be 8 more characters. Got ' + str(len(password)))
         return True
@@ -154,7 +161,9 @@ def check_clip_std_deviation(std_deviation_minutes):
         return True
     return False
 
-def load_config(config_file='default-config.yaml'):
+DEFAULT_CONFIG = 'default-config.yaml'
+
+def load_config(config_file=DEFAULT_CONFIG):
     '''loads config.yaml file
     checks and reports potential errors'''
 
@@ -240,6 +249,10 @@ def load_config(config_file='default-config.yaml'):
             print('Bad Config: ' + str(exc))
             sys.exit(1)
 
+    # The bundled config takes its password from the environment (e.g. docker-compose.yaml)
+    if config_file == DEFAULT_CONFIG and os.environ.get('MORPH_OVUM_PASSWORD'):
+        instance_conf['admin_password'] = os.environ['MORPH_OVUM_PASSWORD']
+
     def validate(key, validator_conf, test_conf):
         '''Validate a specific key'''
         if check_missing(key, validator_conf, test_conf):
@@ -266,6 +279,14 @@ def load_config(config_file='default-config.yaml'):
         return error
 
     error = validate_conf(validator_conf, instance_conf)
+
+    # Optional, so that configs from before this setting existed keep working
+    trusted_proxies = instance_conf.get('trusted_proxies', os.environ.get('MORPH_OVUM_TRUSTED_PROXIES') or 0)
+    if not re.fullmatch('[0-9]+', str(trusted_proxies)):
+        eprint('Error: trusted_proxies must be a whole number >= 0. Got ' + str(trusted_proxies))
+        error = True
+    else:
+        instance_conf['trusted_proxies'] = int(trusted_proxies)
 
     # hacky port checkin'
     if 'stream_port' in instance_conf and 'io_port' in instance_conf:
@@ -305,13 +326,28 @@ def fade_volume_players(players, new_vs, time=2):
                 ))
         sleep(0.05)
 
+def public_url(url):
+    '''Site and file name only. Everyone can see track names, and the rest
+    of a stream's URL can hold a username, password or token'''
+    if '://' not in url:
+        return url
+    try:
+        parts = urlsplit(url)
+        site = parts.hostname or ''
+    except ValueError:
+        return 'web stream'
+    name = unquote(parts.path.rstrip('/').split('/')[-1])
+    if re.search(r'(^|\.)youtube\.com$', site) and 'v' in parse_qs(parts.query):
+        name += '?v=' + parse_qs(parts.query)['v'][0]
+    return site + '/' + name if name else site or 'web stream'
+
 def media_get_song(media):
     '''returns as nice a string as possible for the current media'''
     def short_mrl(mrl_string):
         if re.search('^file://', mrl_string):
             return unquote('/'.join(mrl_string.split('/')[-2::]))
         else:
-            return mrl_string
+            return public_url(mrl_string)
 
     meta_data = {
         'artist':   media.get_meta(vlc.Meta.Artist),
@@ -320,10 +356,15 @@ def media_get_song(media):
         'mrl':      short_mrl(media.get_mrl())
     }
 
+    # Without a title tag, VLC uses the end of the URL as title, including any password in it
+    title = meta_data['title']
+    if not title or (not media.get_mrl().startswith('file://') and unquote(media.get_mrl()).endswith(unquote(title))):
+        title = meta_data['mrl']
+
     if meta_data['artist']:
-        return meta_data['artist'] + ' - ' + meta_data['title']
+        return meta_data['artist'] + ' - ' + title
     elif meta_data['url']:
-        return meta_data['url']
+        return public_url(meta_data['url'])
     else:
         return meta_data['mrl']
 
@@ -443,8 +484,12 @@ class NotificationWebsocketsServer:
     music_paused = False
     ambience_change = False
     ambience_paused = False
+    #   Per visitor. Not applied to private addresses, see is_public()
+    max_sockets_per_address = 50
 
-    def __init__(self):
+    def __init__(self, trusted_proxies=0):
+        self.trusted_proxies = trusted_proxies
+        self.sockets_per_address = Counter()
         t = Thread(target=self.start_loop)
         t.daemon = True
         t.start()
@@ -453,12 +498,22 @@ class NotificationWebsocketsServer:
         self.users.add(websocket)
 
     async def unregister(self, websocket):
-        self.users.remove(websocket)
+        self.users.discard(websocket)
 
     async def handler(self, websocket):
+        address = client_address(
+            websocket.remote_address[0],
+            websocket.request.headers.get_all('X-Forwarded-For'),
+            self.trusted_proxies
+        )
+        if is_public(address) and self.sockets_per_address[address] >= self.max_sockets_per_address:
+            await websocket.close(1013, 'too many connections')
+            return
+
+        self.sockets_per_address[address] += 1
         await self.register(websocket)
-        await websocket.send('welcome')
         try:
+            await websocket.send('welcome')
             while websocket.state == State.OPEN:
                 await asyncio.sleep(1)
                 if self.music_change:
@@ -473,13 +528,19 @@ class NotificationWebsocketsServer:
                 if self.ambience_paused:
                     self.ambience_paused = False
                     await self.change_notify('ambience', 'paused')
+        except websockets.exceptions.ConnectionClosed:
+            pass
         finally:
-            await websocket.close()
             await self.unregister(websocket)
+            self.sockets_per_address[address] -= 1
+            if not self.sockets_per_address[address]:
+                del self.sockets_per_address[address]
+            await websocket.close()
 
     def start_loop(self):
         async def run_server():
-            async with websockets.serve(self.handler, '0.0.0.0', 8140):
+            # Clients never need to send anything, so keep what they can make us store small
+            async with websockets.serve(self.handler, '0.0.0.0', 8140, max_size=1024, max_queue=1):
                 await asyncio.Future()  # run forever
         
         loop = asyncio.new_event_loop()
@@ -490,9 +551,8 @@ class NotificationWebsocketsServer:
             loop.close()
 
     async def change_notify(self, music_or_ambience, change_type):
-        if self.users:
-            for user in self.users:
-                await user.send(f'{music_or_ambience}_{change_type}')
+        # broadcast skips connections that are closing, where send() would raise and leave the rest without the update
+        websockets.broadcast(self.users, f'{music_or_ambience}_{change_type}')
 
 
 ######################################################################
@@ -529,7 +589,7 @@ class AudioPlayers:
         self.mp_ambience.set_media_list(self.ml_ambience)
 
         # 3. Event managers (Song history & websocket notifications)
-        self.notification_server = NotificationWebsocketsServer()
+        self.notification_server = NotificationWebsocketsServer(config_data['trusted_proxies'])
         self.em_music = self.mp_music.get_media_player().event_manager()
         self.history_music = []
         self.em_ambience = self.mp_ambience.get_media_player().event_manager()
