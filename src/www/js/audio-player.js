@@ -1,5 +1,10 @@
 // Audio player core functionality
 
+const FIRST_RETRY_MS = 1000
+const LONGEST_RETRY_MS = 30000
+const STALLED_AFTER_MS = 10000
+const STABLE_AFTER_S = 5
+
 export class AudioPlayer {
   constructor(audioElement, visualizer) {
     this.audioElement = audioElement
@@ -20,7 +25,15 @@ export class AudioPlayer {
     this.volumeControl.value = initialVolume
     this.updateVolumeDisplay(initialVolume)
     
+    this.retryDelay = FIRST_RETRY_MS
+    this.retryTimer = null
+    this.progressTimer = null
+    this.lastTime = 0
+    this.lastProgressAt = 0
+
     this.setupEventListeners()
+    this.setupReconnect()
+    this.setupMediaSession()
   }
   
   setupEventListeners() {
@@ -73,34 +86,141 @@ export class AudioPlayer {
   }
   
   togglePlayPause() {
-    const element = document.getElementById('play_button')
-    
-    if (!this.isPlaying) {
-      // Initialize audio context on user interaction (required by browsers)
-      this.visualizer.initAudioContext(this.audioElement)
-      this.visualizer.resumeAudioContext()
-      
-      this.audioElement.src = `${this.audioResource}?${Date.now()}`
-      this.audioElement.load()
-      this.audioElement.play()
-      this.isPlaying = true
-      element.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>'
-      element.classList.remove('playing-icon')
-      element.classList.add('paused-icon')
-      
-      // Start visualization
-      this.visualizer.start()
-      return
+    if (this.isPlaying) {
+      this.pause()
+    } else {
+      this.play()
     }
+  }
 
+  play() {
+    // Initialize audio context on user interaction (required by browsers)
+    this.visualizer.initAudioContext(this.audioElement)
+    this.visualizer.resumeAudioContext()
+
+    this.retryDelay = FIRST_RETRY_MS
+    this.showPlaying()
+    this.openStream()
+  }
+
+  pause() {
+    this.showPaused()
     this.audioElement.pause()
-    element.innerHTML = '&#9654;'
-    element.classList.remove('paused-icon')
-    element.classList.add('playing-icon')
-    this.isPlaying = false
-    
-    // Stop visualization
+  }
+
+  // isPlaying means the listener wants to hear the radio. It stays true while reconnecting
+  showPlaying() {
+    this.isPlaying = true
+    this.playButton.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>'
+    this.playButton.classList.remove('playing-icon')
+    this.playButton.classList.add('paused-icon')
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing'
+
+    this.watchProgress()
     this.visualizer.stop()
+    this.visualizer.start()
+  }
+
+  showPaused() {
+    this.isPlaying = false
+    this.cancelRetry()
+    clearInterval(this.progressTimer)
+    this.playButton.innerHTML = '&#9654;'
+    this.playButton.classList.remove('paused-icon', 'reconnecting')
+    this.playButton.classList.add('playing-icon')
+    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
+
+    this.visualizer.stop()
+  }
+
+  openStream() {
+    this.cancelRetry()
+    this.lastTime = 0
+    this.lastProgressAt = Date.now()
+    this.audioElement.src = `${this.audioResource}?${Date.now()}`
+    this.audioElement.play().catch(err => {
+      // The browser wants a tap first. Other failures also fire "error"
+      if (err.name === 'NotAllowedError') this.pause()
+    })
+  }
+
+  setupReconnect() {
+    // The server closing the stream looks like the end of the track
+    this.audioElement.addEventListener('ended', () => this.reconnect())
+    this.audioElement.addEventListener('error', () => this.reconnect())
+    this.audioElement.addEventListener('playing', () => {
+      this.playButton.classList.remove('reconnecting')
+    })
+
+    // The phone itself can pause and resume the audio, e.g. for a call
+    this.audioElement.addEventListener('pause', () => {
+      const { paused, ended, error } = this.audioElement
+      if (this.isPlaying && !this.retryTimer && paused && !ended && !error) this.showPaused()
+    })
+    this.audioElement.addEventListener('play', () => {
+      if (!this.isPlaying && !this.audioElement.paused) {
+        this.lastProgressAt = Date.now()
+        this.showPlaying()
+      }
+    })
+
+    // Don't sit out the delay once the network or the listener is back
+    window.addEventListener('online', () => this.retryNow())
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !this.isPlaying) return
+      this.visualizer.resumeAudioContext()
+      this.retryNow()
+    })
+  }
+
+  // A lost network often fires no event at all: the audio just stops moving
+  watchProgress() {
+    clearInterval(this.progressTimer)
+    this.progressTimer = setInterval(() => {
+      if (this.retryTimer) return
+
+      const time = this.audioElement.currentTime
+      if (time !== this.lastTime) {
+        this.lastTime = time
+        this.lastProgressAt = Date.now()
+        if (time > STABLE_AFTER_S) this.retryDelay = FIRST_RETRY_MS
+      } else if (Date.now() - this.lastProgressAt > STALLED_AFTER_MS) {
+        this.visualizer.resumeAudioContext()
+        this.reconnect()
+      }
+    }, 1000)
+  }
+
+  reconnect() {
+    if (!this.isPlaying || this.retryTimer) return
+
+    this.playButton.classList.add('reconnecting')
+    // Spread listeners out, so that they don't all return in the same moment
+    const delay = this.retryDelay * (0.75 + Math.random() / 2)
+    this.retryTimer = setTimeout(() => this.openStream(), delay)
+    this.retryDelay = Math.min(this.retryDelay * 2, LONGEST_RETRY_MS)
+  }
+
+  retryNow() {
+    if (!this.retryTimer) return
+    this.retryDelay = FIRST_RETRY_MS
+    this.openStream()
+  }
+
+  cancelRetry() {
+    clearTimeout(this.retryTimer)
+    this.retryTimer = null
+  }
+
+  // Lock screen, notification, headset and keyboard media buttons
+  setupMediaSession() {
+    // Tells iOS to keep playing while the screen is locked
+    if ('audioSession' in navigator) navigator.audioSession.type = 'playback'
+    if (!('mediaSession' in navigator)) return
+
+    navigator.mediaSession.setActionHandler('play', () => this.play())
+    navigator.mediaSession.setActionHandler('pause', () => this.pause())
+    navigator.mediaSession.setActionHandler('stop', () => this.pause())
   }
   
   // Update volume icon based on level

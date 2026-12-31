@@ -39,10 +39,10 @@ export class AudioVisualizer {
     this.peakValues = new Array(64).fill(0)
   }
   
-  // Resume audio context if suspended
+  // Resume audio context if suspended, or "interrupted" on iOS
   resumeAudioContext() {
-    if (this.audioContext && this.audioContext.state === 'suspended') {
-      this.audioContext.resume()
+    if (this.audioContext && this.audioContext.state !== 'running') {
+      this.audioContext.resume().catch(() => {})
     }
   }
   
