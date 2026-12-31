@@ -196,6 +196,7 @@ def web_ui_adder(api):
     api.add_resource(WebUI_cp_js, '/control_panel/control_panel.js')
     api.add_resource(WebUI_json, '/control_panel/api_data.json')
     api.add_resource(WebUI_favicon, '/favicon.ico')
+    api.add_resource(WebUI_icon, '/icon.png')
     # JavaScript modules
     api.add_resource(WebUI_js_main, '/js/main.js')
     api.add_resource(WebUI_js_utils, '/js/utils.js')
@@ -268,6 +269,13 @@ class WebUI_favicon(Resource):
         with open('./www/favicon.ico', 'rb') as f:
             response = make_response(f.read())
         response.headers['Content-Type'] = 'image/x-icon'
+        return response
+
+class WebUI_icon(Resource):
+    def get(self):
+        with open('./www/icon.png', 'rb') as f:
+            response = make_response(f.read())
+        response.headers['Content-Type'] = 'image/png'
         return response
 
 class WebUI_js_main(Resource):

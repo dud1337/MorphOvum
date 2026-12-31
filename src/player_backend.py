@@ -106,6 +106,8 @@ def check_port(port):
         return True
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        # Listeners' old connections hold the port for a minute after a crash
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         s.bind(('127.0.0.1', port))
         s.listen(1)
         s.close()

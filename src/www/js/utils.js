@@ -42,20 +42,36 @@ export function checkAndApplyTicker(element) {
     const textSpan = element.querySelector('.label-text')
     if (!textSpan) return
     
-    // Check if text width exceeds container width
-    const containerWidth = element.offsetWidth
-    const textWidth = textSpan.scrollWidth
-    
-    if (textWidth > containerWidth) {
-      element.classList.add('ticker')
-    } else {
-      element.classList.remove('ticker')
-    }
+    // Measure without the ticker, which pads the text. scrollWidth is no use
+    // here: it is always 0 for inline text
+    element.classList.remove('ticker')
+    const textWidth = textSpan.getBoundingClientRect().width
+    const style = getComputedStyle(element)
+    const roomForText = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+
+    // Widths are fractions of a pixel, so allow for rounding
+    element.classList.toggle('ticker', textWidth > roomForText + 1)
+  })
+}
+
+// Show the track on the lock screen and in media notifications
+function updateMediaSession(trackName) {
+  if (!('mediaSession' in navigator)) return
+
+  // Tagged tracks are named "Artist - Title", others by their file name
+  const [artist, ...title] = (trackName || '').split(' - ')
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: title.join(' - ') || trackName || 'Morph Ovum',
+    artist: title.length ? artist : '',
+    album: 'Morph Ovum',
+    artwork: [{ src: './icon.png', sizes: '512x512', type: 'image/png' }]
   })
 }
 
 // Update Open Graph metadata for social sharing (when track changes)
 export function updateMetadata(trackName) {
+  updateMediaSession(trackName)
+
   if (trackName) {
     const ogTitle = document.querySelector('meta[property="og:title"]')
     const twitterTitle = document.querySelector('meta[name="twitter:title"]')
