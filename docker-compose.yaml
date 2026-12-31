@@ -1,4 +1,3 @@
-version: '3'
 services:
   morphovum:
     build: .
@@ -17,4 +16,4 @@ services:
     environment:
       - MORPH_OVUM_PASSWORD=changeme # set your own, it won't start with this one. Not used if config.yaml provided
       # - MORPH_OVUM_TRUSTED_PROXIES=1 # if you run another proxy (e.g. for HTTPS) in front
-      - TZ="Europe/Zurich"
+      - TZ=Europe/Zurich
