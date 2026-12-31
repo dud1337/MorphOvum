@@ -26,7 +26,7 @@ import socket
 import asyncio
 from threading import Thread
 from time import sleep, time
-from random import choice, normalvariate, shuffle
+from random import choice, normalvariate, randint, shuffle
 from collections import Counter
 from urllib.parse import parse_qs, unquote, urlsplit
 import yaml
@@ -123,9 +123,9 @@ def check_directory(directory):
 def check_mrl(mrl, max_time_to_wait=10):
     # This will check if the MRL is playable
     # It checks every quarter second if it plays, and if so, returns
-    test_instance = vlc.Instance()
+    # No audio output, as listeners would hear the test otherwise
+    test_instance = vlc.Instance('--quiet --no-video --aout=dummy')
     player = test_instance.media_player_new()
-    player.audio_set_volume(0)
 
     if os.path.isdir(mrl):
         media = test_instance.media_new(audio_file_dir_walk(mrl, just_one=True))
@@ -146,6 +146,8 @@ def check_mrl(mrl, max_time_to_wait=10):
             break
 
     player.stop()
+    player.release()
+    test_instance.release()
 
     return not played
 
@@ -377,6 +379,23 @@ def media_list_clear(media_list):
     while media_list.count() > 0:
         media_list.remove_index(0)
 
+def media_file_path(media):
+    '''Path of a local file, or None if the media is a web resource'''
+    mrl = media.get_mrl()
+    if not mrl.startswith('file://'):
+        return None
+    return os.path.normpath(unquote(mrl[7::]))
+
+def is_missing(media):
+    '''Whether the media is a local file that no longer exists'''
+    path = media_file_path(media)
+    return path is not None and not os.path.exists(path)
+
+def mix_in(new_items, items):
+    '''Puts each new item at a random place, without reordering the others'''
+    for item in new_items:
+        items.insert(randint(0, len(items)), item)
+
 def media_list_flatten(media_list):
     '''Opening a directoy with Media can lead to:
     MediaList -> Media -> MediaList
@@ -419,12 +438,13 @@ def modify_media_list(mrl, media_list, media_player, shuffle=True, append=False,
     if os.path.isdir(mrl):
         if switch_current:
             # this is placed here as if the dir walk takes time, the time to change can feel long
-            first_track = vlc.Media(audio_file_dir_walk(mrl, just_one=True))
+            first_file = audio_file_dir_walk(mrl, just_one=True)
+            first_track = vlc.Media(first_file)
             media_list.add_media(first_track)
             media_list_flatten(media_list)
             media_player.play_item(first_track)
 
-        list_of_media = [vlc.Media(audio_file) for audio_file in audio_file_dir_walk(mrl)]
+        list_of_media = [vlc.Media(audio_file) for audio_file in audio_file_dir_walk(mrl) if not (switch_current and audio_file == first_file)]
     else:
         list_of_media = [vlc.Media(mrl)]
 
@@ -441,7 +461,7 @@ def modify_media_list(mrl, media_list, media_player, shuffle=True, append=False,
             # playlists need to be told to play the next track
             media_player.next()
 
-def audio_file_dir_walk(directory, allowed_file_extensions={'mp3', 'wav', 'flac'}, just_one=False):
+def audio_file_dir_walk(directory, allowed_file_extensions={'mp3', 'wav', 'flac', 'm4a', 'ogg', 'opus'}, just_one=False):
     '''VLC 3  does not auto-expand directories in media isntances.
     This function walks recursively through directories to obtain all allowed
     audio files and creates a list of file locations'''
@@ -582,6 +602,9 @@ class AudioPlayers:
         self.music_repeat = False
         self.ambience_repeat = False
 
+        ## 1.2 Directories that the current playlists were made from. rescan() looks for new files in these
+        self.sources = {'music': [], 'ambience': []}
+
         # 2. Playlists (MediaLists)
         self.ml_music = self.i.media_list_new()
         self.ml_ambience = self.i.media_list_new()
@@ -623,36 +646,42 @@ class AudioPlayers:
                     eprint(f'Cleaning up broken files from {music_or_ambience} playlist (count: {ml.count()})')
                 
                 # Find all valid files in the current playlist
-                valid_files = []
+                valid_media = []
                 broken_count = 0
                 for i in range(ml.count()):
                     item = ml.item_at_index(i)
-                    item_mrl = item.get_mrl()
-                    # Properly decode URL-encoded paths (e.g., %20 -> space)
-                    item_path = unquote(item_mrl.replace('file://', ''))
-                    if os.path.exists(item_path):
-                        valid_files.append(item_path)
+                    # Web resources stay, as a station that drops out often comes back
+                    if not is_missing(item):
+                        valid_media.append(item)
                     else:
                         broken_count += 1
                         if Debug:
-                            eprint(f'  Removing broken file: {os.path.basename(item_path)}')
+                            eprint(f'  Removing broken file: {os.path.basename(media_file_path(item))}')
                 
                 if broken_count == 0:
+                    if not any(media_file_path(media) for media in valid_media):
+                        # Only web resources, which fail within milliseconds while they are down
+                        sleep(5)
+                        state = mp.get_media_player().get_state()
+                        if Debug:
+                            eprint(f'  Retrying {music_or_ambience} web resource (state: {state})')
+                        if state in [vlc.State.Opening, vlc.State.Buffering, vlc.State.Playing]:
+                            # Someone put on something else in the meantime
+                            return
                     if Debug:
                         eprint(f'  No broken files found, attempting next() anyway')
                     mp.next()
                     return
                 
-                if len(valid_files) == 0:
+                if len(valid_media) == 0:
                     if Debug:
                         eprint(f'  All files in {music_or_ambience} playlist are broken!')
                     return
                 
                 # Rebuild playlist with only valid files
                 new_list = self.i.media_list_new()
-                for file_path in valid_files:
-                    new_media = self.i.media_new(file_path)
-                    new_list.add_media(new_media)
+                for media in valid_media:
+                    new_list.add_media(media)
                 
                 if Debug:
                     eprint(f'  Rebuilt playlist with {new_list.count()} valid files (removed {broken_count})')
@@ -755,9 +784,9 @@ class AudioPlayers:
 
         # music
         if self.config_data['default_files']['music']:
-            modify_media_list(self.config_data['default_files']['music'], self.ml_music, self.mp_music)
+            self.change_media('music', self.config_data['default_files']['music'])
         else:
-            modify_media_list(self.config_data['audio_dirs']['music'], self.ml_music, self.mp_music)
+            self.change_media('music', self.config_data['audio_dirs']['music'])
         #there is no get_playback_mode or equiv for later
         self.mp_music.set_playback_mode(vlc.PlaybackMode.loop) 
         self.mp_music.playback_mode_meta = vlc.PlaybackMode.loop
@@ -765,11 +794,79 @@ class AudioPlayers:
 
         # ambience
         if self.config_data['default_files']['ambience']:
-            modify_media_list(self.config_data['default_files']['ambience'], self.ml_ambience, self.mp_ambience)
+            self.change_media('ambience', self.config_data['default_files']['ambience'])
         else:
-            modify_media_list(self.config_data['audio_dirs']['ambience'], self.ml_ambience, self.mp_ambience)
+            self.change_media('ambience', self.config_data['audio_dirs']['ambience'])
         self.mp_ambience.set_playback_mode(vlc.PlaybackMode.loop)
         self.mp_ambience.get_media_player().audio_set_volume(75)
+
+    def change_media(self, music_or_ambience, mrl, append=False, **kwargs):
+        '''Set or append to a player's playlist, and remember which directories it came from'''
+        if not append:
+            self.sources[music_or_ambience] = []
+        if os.path.isdir(mrl):
+            self.sources[music_or_ambience].append(mrl)
+
+        modify_media_list(
+            mrl,
+            getattr(self, 'ml_' + music_or_ambience),
+            getattr(self, 'mp_' + music_or_ambience),
+            append=append,
+            **kwargs
+        )
+
+    def rescan(self, music_or_ambience):
+        '''Bring a playlist in line with its directories, without interrupting the current track.
+        Returns how many files were added and removed, or None if no audio files were found'''
+        mp = getattr(self, 'mp_' + music_or_ambience)
+        ml = getattr(self, 'ml_' + music_or_ambience)
+
+        found = []
+        for directory in self.sources[music_or_ambience]:
+            if os.path.isdir(directory):
+                found += [os.path.normpath(path) for path in audio_file_dir_walk(directory)]
+        # More likely an unmounted disk than an emptied collection, so leave the playlist alone
+        if not found:
+            return None
+
+        old_media = [ml.item_at_index(i) for i in range(ml.count())]
+        known = {media_file_path(media) for media in old_media}
+        new_media = [self.i.media_new(path) for path in dict.fromkeys(found) if path not in known]
+        for media in new_media:
+            media.parse()
+
+        # The parsing can take a while, so only look at what is playing now
+        current = mp.get_media_player().get_media()
+        position = ml.index_of_item(current) if current else -1
+        keep = lambda media: not is_missing(media)
+        if position < 0:
+            playlist = [media for media in old_media if keep(media)]
+            removed = len(old_media) - len(playlist)
+            mix_in(new_media, playlist)
+        else:
+            # Everything else, in the order it will play
+            upcoming = old_media[position + 1::] + old_media[:position:]
+            others = [media for media in upcoming if keep(media)]
+            # In repeat mode VLC needs the current track to stay at its position
+            if getattr(self, music_or_ambience + '_repeat') and len(others) + len(new_media) < position:
+                others = upcoming
+            removed = len(upcoming) - len(others)
+            mix_in(new_media, others)
+            # VLC continues from the current track's position, so keep it there.
+            # With fewer tracks than that it continues from the start, so the current one goes last
+            split = max(len(others) - position, 0)
+            before, after = others[split::], others[:split:]
+            playlist = before + [old_media[position]] + after
+
+        if new_media or removed:
+            # Changing the list in use can stop the player, so swap in a new one
+            new_list = self.i.media_list_new()
+            for media in playlist:
+                new_list.add_media(media)
+            mp.set_media_list(new_list)
+            setattr(self, 'ml_' + music_or_ambience, new_list)
+
+        return len(new_media), removed
 
     def start_players(self):
         self.mp_vaudio.play()

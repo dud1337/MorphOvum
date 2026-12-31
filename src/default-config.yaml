@@ -76,10 +76,10 @@ playlist_dir: /fm/playlists
 
 # 5. Initial Media.
 # The first media to play upon starting the instance
-# Files, Directories, Youtube links, anything VLC can open
+# Files, Directories, internet radio stations, anything VLC can open. Not YouTube
 #
 # Examples:
-#     music     : https://www.youtube.com/watch?v=jT-qjyJKtzU
+#     music     : https://radio.example.com/stream
 #     music     : fm/playlist/myplaylist.m3u
 #
 # Defaults:
@@ -88,7 +88,7 @@ playlist_dir: /fm/playlists
 #     ambience  : fm/ambience
 #
 default_files:
-  music     : /fm/music # https://www.youtube.com/watch?v=jT-qjyJKtzU commented until VLC fixes YT playing
+  music     : /fm/music
   ambience  : /fm/ambience
 
 # 6. Clip Timing.
