@@ -14,6 +14,7 @@ import player_backend
 import decorator
 import re
 import requests
+from urllib.parse import urlsplit
 from inspect import getfullargspec
 import vlc
 
@@ -169,9 +170,12 @@ class InputHandler:
         if not re.search('^https?://', url):
             return self.make_output_data('url is missing protocol (http or https)', err=True)
 
-        if re.search('http(?:s?)://?(?:www\.)?youtu\.?be(?:\.com)?', url):
-            if not re.search('http(?:s?)://(?:www\.)?youtu(?:be\.com\/watch\?v=|\.be\/)([\w\-\_]{11})((amp;)?[\w\=]*|$)', url):
-                return self.make_output_data('YouTube url "' + url + '" abnormal', err=True)
+        try:
+            host = urlsplit(url).hostname or ''
+        except ValueError:
+            return self.make_output_data('url "' + url + '" is not valid', err=True)
+        if re.search(r'(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$', host):
+            return self.make_output_data('YouTube links are not supported, as VLC can no longer play them', err=True)
 
         try:
             # stream=True reads only the headers. Internet radio never ends, so its body must not be downloaded
