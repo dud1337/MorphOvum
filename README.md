@@ -36,7 +36,7 @@ Morph Ovum is a free and open source community radio service.
 
 * HTTP streams your radio's audio
 * No sound card and no desktop environment required
-* 3 audio sources (*all optional*):
+* 3 audio sources, which can each be turned on and off:
   * Music (*e.g. smooth jazz*)
   * Ambience (*e.g. distant thunderstorms*)
   * Clips: Approximately every n minutes, play an audio clip (*e.g. "you're listening to morph ovum!"*)
@@ -52,58 +52,62 @@ Morph Ovum is a free and open source community radio service.
 ## TL;DR: Quickstart Guide
 0. Create a `docker-compose.yaml` file similar to
 ```yaml
-version: '3'
 services:
-    morphovum:
-        image: dud1337/morphovum
-        stdin_open: true
-        tty: true
-        ports:
-            - '8080:8080'
-#       volumes:
-#           - /path/to/your/music:/fm/music
-#           - /path/to/your/ambience:/fm/ambience
-#           - /path/to/your/clips:/fm/clips
-#           - /path/to/your/playlists:/fm/playlists
-#           - /path/to/your/config_dir:/fm/conf
-        environment:
-        	- MORPH_OVUM_PASSWORD=changeme	# set your own, it won't start with this one. Not used if config_dir is given
-#        	- MORPH_OVUM_TRUSTED_PROXIES=1	# if you run another proxy (e.g. for HTTPS) in front
-        	- TZ="Europe/Zurich"
+  morphovum:
+    image: dud1337/morphovum
+    restart: unless-stopped
+    ports:
+      - '8080:8080'
+    environment:
+      - MORPH_OVUM_PASSWORD=changeme      # set your own (8+ characters), it won't start with this one
+      # - MORPH_OVUM_TRUSTED_PROXIES=1    # if you run another proxy (e.g. for HTTPS) in front
+      - TZ=Europe/Zurich
+    volumes:
+      - /path/to/your/music:/fm/music
+      - /path/to/your/ambience:/fm/ambience
+      - /path/to/your/clips:/fm/clips
+      - /path/to/your/playlists:/fm/playlists
+      # - /path/to/your/config_dir:/fm/conf    # holds a config.yaml, whose password is used instead
 ```
+The music and ambience directories each need at least one mp3, wav or flac file, or Morph Ovum won't start. To try it
+without your own, use the ones in [`samples`](samples). The playlists directory must be writable by user id 1000 if you
+want to save playlists.
+
 1. To start your Morph Ovum server run
 ```
-docker-compose up
+docker compose up -d
 ```
-2. To listen play `http://127.0.0.1:8080` in your preferred media player or browser
+2. To listen, open `http://127.0.0.1:8080` in your browser or media player
 ```
 mpv http://127.0.0.1:8080
 ```
+Players that show a web page instead of playing need the stream's own address, `http://127.0.0.1:8080/listen.mp3`
+
 3. To check the current music track
 ```
-curl http://127.0.0.1:8080/api/music/current/track
-{"msg": "ok!", "data": "Krangu - Scratchy Funk"}
+curl http://127.0.0.1:8080/api/music/currenttrack
+{"err": false, "msg": "Krangu - Scratchy Funk", "data": {"track": "Krangu - Scratchy Funk", "is_playing": 1}}
 ```
 4. To check the current ambience playlist
 ```
-curl http://127.0.0.1:8080/api/ambience/current/playlist
-{"msg": "ok!", "data": ["ambience/icmusic__thunderstorm_short.mp3", "ambience/lurpsis__lit_fireplace.mp3"]}
+curl http://127.0.0.1:8080/api/ambience/currentplaylist
+{"err": false, "msg": "...", "data": {"playlist": ["ambience/icmusic__thunderstorm_short.mp3", "ambience/lurpsis__lit_fireplace.mp3"], "is_playing": 1}}
 ```
 5. To log in as admin (here the password is `correct horse`)
 ```
 printf 'correct horse' | sha256sum
 4104d36f8da2c254349f85836793ebe029e0c957063a34c91c2e9203187b5631  -
-curl http://127.0.0.1:8080/admin
+curl http://127.0.0.1:8080/api/admin
 {"msg": "you are not admin", "data": false}
-curl -c /tmp/morphovum_cookie_test -d "password_hash=4104d36f8da2c254349f85836793ebe029e0c957063a34c91c2e9203187b5631" http://127.0.0.1:8080/api/admin
+curl -c /tmp/morphovum_cookie -d "password_hash=4104d36f8da2c254349f85836793ebe029e0c957063a34c91c2e9203187b5631" http://127.0.0.1:8080/api/admin
 {"msg": "ok!"}
-curl -b /tmp/morphovum_cookie_test http://127.0.0.1:8080/api/admin
+curl -b /tmp/morphovum_cookie http://127.0.0.1:8080/api/admin
 {"msg": "ok! you are admin", "data": true}
 ```
-6. To immediately play a YouTube link
+6. To play a directory or file from your music directory (`.` is all of it)
 ```
-curl -b /tmp/cookie http://127.0.0.1:8080/api/music/wp/ -d "url=https://www.youtube.com/watch%3fv=rquygdjf0d8"
-{"msg": "ok! music playing https://www.youtube.com/watch?v=rquygdjf0d8"}
+curl -b /tmp/morphovum_cookie -d "directory_or_file=." http://127.0.0.1:8080/api/music/lsp
+{"err": false, "msg": "music set to: .", "data": null}
 ```
 
 
@@ -129,7 +133,7 @@ If a proxy of yours (*e.g. Caddy or Traefik for HTTPS*) sits in front of Morph O
 lock you out for a minute. Leave it at 0 if visitors can also reach Morph Ovum directly, as they could then fake their address.
 Use HTTPS for any instance that is reachable from the internet, since the login is readable on the way otherwise.
 
-To create an admin session the user sends a POST request to /admin resource on the API is sent with the SHA256 
+To create an admin session the user sends a POST request to the `/api/admin` resource with the SHA256
 hash of the set password. See the [API Documentation](#api-documentation) and [Quickstart Guide](#tldr-quickstart-guide) for usage details.
 
 
