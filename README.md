@@ -21,6 +21,7 @@ https://github.com/dud1337/MorphOvum/assets/5631021/1dd0269d-1658-47c0-bee9-66c4
 * [TL;DR: Quickstart Guide](#tldr-quickstart-guide)
 * [Admin Functionality](#admin-functionality)
 * [Media Directories](#media-directories)
+* [Listening in Jellyfin](#listening-in-jellyfin)
 * [API Documentation](#api-documentation)
 * [Other](#other)
     * [Sample Media Sources](#sample-media-sources)
@@ -164,6 +165,16 @@ playlist_dir: /path/to/your/playlists
 
 Directories are searched for `mp3`, `wav`, `flac`, `m4a`, `ogg` and `opus` files. After adding or deleting files, call
 `music/rescan` or `ambience/rescan` to update what is playing without a restart. The current track keeps playing.
+
+
+## Listening in Jellyfin
+Morph Ovum can be a station in [Jellyfin](https://jellyfin.org/):
+1. In the Jellyfin dashboard, open Live TV, add a tuner device and choose *M3U Tuner*
+2. Enter your Morph Ovum address followed by `/listen.m3u`, *e.g.* `https://radio.example.com/listen.m3u`
+3. Save. The station shows up under Live TV > Channels once the guide has refreshed
+
+Use an address that the Jellyfin server itself can reach, so not `127.0.0.1` if they run in separate containers. Don't enter
+`/listen.mp3` there: Jellyfin accepts it, but its guide refresh then never finishes.
 
 
 ## API Documentation
