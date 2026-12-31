@@ -29,6 +29,7 @@ https://github.com/dud1337/MorphOvum/assets/5631021/1dd0269d-1658-47c0-bee9-66c4
     * [Python Requirements](#python-requirements)
     * [File Purposes](#file-purposes)
     * [Miscellaneous](#miscellaneous)
+* [License](#license)
 
 
 
@@ -299,3 +300,8 @@ websockets
 
 ### Miscellaneous
 * The name was <del>pilfered from</del> inspired by [Heretic 2](https://heretic.fandom.com/wiki/Morph_Ovum_(Spell)).
+
+
+## License
+Morph Ovum's code is available under the [MIT License](LICENSE). The files in `samples` belong to their creators, listed under
+[Sample Media Sources](#sample-media-sources), and are not covered by it.
