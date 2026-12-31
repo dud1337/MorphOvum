@@ -134,31 +134,25 @@ class InputHandler:
         if ls_type != 'ls' and os.path.isdir(path) and not player_backend.audio_file_dir_walk(path, just_one=True):
             return self.make_output_data('no audio files in "' + directory + '"', err=True)
 
-        mp = getattr(self.audio_players, 'mp_' + music_or_ambience)
-        ml = getattr(self.audio_players, 'ml_' + music_or_ambience)
-
         if ls_type == 'lsp':
-            player_backend.modify_media_list(
+            self.audio_players.change_media(
+                music_or_ambience,
                 path,
-                ml,
-                mp,
                 switch_current=True
             )
             return self.make_output_data('' + music_or_ambience + ' set to: ' + directory)
         elif ls_type == 'lsc':
-            player_backend.modify_media_list(
+            self.audio_players.change_media(
+                music_or_ambience,
                 path,
-                ml,
-                mp,
                 append=True,
                 shuffle=False
             )
             return self.make_output_data(music_or_ambience + ' appended with: ' + directory)
         elif ls_type == 'lsa':
-            player_backend.modify_media_list(
+            self.audio_players.change_media(
+                music_or_ambience,
                 path,
-                ml,
-                mp,
                 append=True,
             )
             return self.make_output_data(music_or_ambience + ' added and shuffled with: ' + directory)
@@ -185,18 +179,18 @@ class InputHandler:
                 if r.status_code != 200:
                     return self.make_output_data('url ' + url + ' returned status code ' + str(r.status_code), err=True)
         except requests.exceptions.RequestException as e:
-            return self.make_output_data('GET request to url ' + url + ' failed with error message: ' + str(e), err=True)
+            # Older radio stations answer with "ICY 200 OK", which VLC understands
+            if 'ICY 200' not in str(e):
+                return self.make_output_data('GET request to url ' + url + ' failed with error message: ' + str(e), err=True)
 
         mp = getattr(self.audio_players, 'mp_' + music_or_ambience)
-        ml = getattr(self.audio_players, 'ml_' + music_or_ambience)
 
         if wp_type == 'wp':
             if player_backend.check_mrl(url):
-                return self.make_output_data(f'Error: VLC cannot play {url}. Not added.')
-            player_backend.modify_media_list(
+                return self.make_output_data(f'Error: VLC cannot play {url}. Not added.', err=True)
+            self.audio_players.change_media(
+                music_or_ambience,
                 url,
-                ml,
-                mp,
                 switch_current=True
             )
             track = player_backend.media_list_player_get_song(mp)
@@ -204,15 +198,29 @@ class InputHandler:
 
         elif wp_type == 'wc':
             if player_backend.check_mrl(url):
-                return self.make_output_data(f'Error: VLC cannot play {url}. Not added.')
-            player_backend.modify_media_list(
+                return self.make_output_data(f'Error: VLC cannot play {url}. Not added.', err=True)
+            self.audio_players.change_media(
+                music_or_ambience,
                 url,
-                ml,
-                mp,
                 append=True,
                 shuffle=False
             )
             return self.make_output_data(music_or_ambience + ' enqeued with: ' + url)
+
+    def rescan_funcs(self, music_or_ambience):
+        '''Adds new files from the directories being played, and drops the deleted ones'''
+        if not self.audio_players.sources[music_or_ambience]:
+            return self.make_output_data(music_or_ambience + ' is not playing from a directory, so there is nothing to rescan', err=True)
+
+        try:
+            result = self.audio_players.rescan(music_or_ambience)
+        except OSError as e:
+            return self.make_output_data(f'could not rescan {music_or_ambience}: {e.strerror}', err=True)
+        if not result:
+            return self.make_output_data('no audio files found, so ' + music_or_ambience + ' was left as it is', err=True)
+
+        added, removed = result
+        return self.make_output_data(f'{music_or_ambience} rescanned: {added} added, {removed} removed', data={'added':added, 'removed':removed})
 
     def current_funcs(self, music_or_ambience, track_or_playlist):
         '''Returns current song or list of media currently in a player's MediaList'''
@@ -366,6 +374,16 @@ class InputHandler:
         '''Toggle the repeat_mode of the music player'''
         return self.repeat_toggle('music')
 
+    @admin
+    @api
+    @busy
+    @busy_flag
+    @patience
+    @patience_flag
+    def music_rescan(self):
+        '''Pick up new and deleted files in the directories the music player is playing from'''
+        return self.rescan_funcs('music')
+
     @api
     def music_currenttrack(self):
         '''Return the currently playing music track'''
@@ -406,10 +424,9 @@ class InputHandler:
         if not path or not os.path.isfile(path):
             return self.make_output_data('"' + playlist + '" is not a playlist', err=True)
         else:
-            player_backend.modify_media_list(
+            self.audio_players.change_media(
+                'music',
                 path,
-                self.audio_players.ml_music,
-                self.audio_players.mp_music,
                 switch_current=True
             )
             return self.make_output_data('ok! music set to: ' + playlist)
@@ -429,7 +446,8 @@ class InputHandler:
             f.write('#EXTM3U')
             for media in ml:
                 f.write('\n#EXTINF:,' + media.get_mrl())
-                f.write('\n' + media.get_mrl()[7::])
+                # Files are written as paths, web resources need their full URL
+                f.write('\n' + re.sub('^file://', '', media.get_mrl()))
             f.write('\n')
 
         return self.make_output_data(f'{playlist}.m3u created')
@@ -534,6 +552,16 @@ class InputHandler:
     def ambience_repeat(self):
         '''Toggle the repeat_mode of the music player'''
         return self.repeat_toggle('ambience')
+
+    @admin
+    @api
+    @busy
+    @busy_flag
+    @patience
+    @patience_flag
+    def ambience_rescan(self):
+        '''Pick up new and deleted files in the directories the ambience player is playing from'''
+        return self.rescan_funcs('ambience')
 
     @api
     def ambience_currenttrack(self):

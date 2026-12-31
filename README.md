@@ -159,6 +159,9 @@ playlist_dir: /path/to/your/playlists
 | clips | Stores your clips |
 | playlists | Stores your playlists usually consisting of files in `music` directory or network resources |
 
+Directories are searched for `mp3`, `wav`, `flac`, `m4a`, `ogg` and `opus` files. After adding or deleting files, call
+`music/rescan` or `ambience/rescan` to update what is playing without a restart. The current track keeps playing.
+
 
 ## API Documentation
 The API listens by default on http://127.0.0.1:8080/api if ran via the above docker commands.
@@ -192,6 +195,7 @@ The API listens by default on http://127.0.0.1:8080/api if ran via the above doc
 | `ambience/currenttrack` | | Return the currently playing ambience track |
 | `ambience/history` | | Returns up to 100 of the last played tracks for a player |
 | `ambience/repeat` | `admin` `patience` | Toggle the repeat_mode of the music player |
+| `ambience/rescan` | `admin` `busy` `patience` | Pick up new and deleted files in the directories the ambience player is playing from |
 | `ambience/skip` | `admin` `busy` `patience` | Skip the current ambience track |
 | `ambience/toggle` | `admin` `patience` | Toggle the playing of the ambience player |
 | `clips/now` | `admin` `patience` | Schedule a clip to be played now |
@@ -201,6 +205,7 @@ The API listens by default on http://127.0.0.1:8080/api if ran via the above doc
 | `music/currenttrack` | | Return the currently playing music track |
 | `music/history` | | Returns the last music tracks played (max 100) |
 | `music/repeat` | `admin` `patience` | Toggle the repeat_mode of the music player |
+| `music/rescan` | `admin` `busy` `patience` | Pick up new and deleted files in the directories the music player is playing from |
 | `music/skip` | `admin` `busy` `patience` | Skip the currently playing music track |
 | `music/toggle` | `admin` `patience` | Toggle the playing of the music player |
 | `playlist/ls` | | Lists available playlists |
