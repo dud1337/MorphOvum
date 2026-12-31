@@ -12,7 +12,7 @@
     ███               ███    
        ███         ███       
           █████████          
-v1.2.4                  202602
+v1.3.0                  202612
 ```
 https://github.com/dud1337/MorphOvum/assets/5631021/1dd0269d-1658-47c0-bee9-66c4977dfbdc
 
