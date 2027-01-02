@@ -172,7 +172,7 @@ data_dir: /path/to/your/data
 | ambience | Stores your ambience collection (*e.g. rainfall, rivers, wind, etcetera*) |
 | clips | Stores your clips |
 | playlists | Stores your playlists usually consisting of files in `music` directory or network resources |
-| data | Keeps the last 100 songs, so that the song history survives restarts and updates. Optional. If you use a directory of your own instead of a volume, it must be writable by user id 1000 |
+| data | Keeps the last 100 songs, so that the song history survives restarts and updates. Optional. Can also be a directory of your own, which is created if missing and then belongs to user id 1000 |
 
 Directories are searched for `mp3`, `wav`, `flac`, `m4a`, `ogg` and `opus` files. After adding or deleting files, call
 `music/rescan` or `ambience/rescan` to update what is playing without a restart. The current track keeps playing.
