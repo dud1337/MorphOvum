@@ -11,9 +11,13 @@ services:
       - ./samples/ambience:/fm/ambience
       - ./samples/clips:/fm/clips
       - ./samples/playlists:/fm/playlists
+      - data:/fm/data # keeps the song history
       # - /path/to/your/config_dir:/fm/conf
       # config dir should contain config.yaml
     environment:
       - MORPH_OVUM_PASSWORD=changeme # set your own, it won't start with this one. Not used if config.yaml provided
       # - MORPH_OVUM_TRUSTED_PROXIES=1 # if you run another proxy (e.g. for HTTPS) in front
       - TZ=Europe/Zurich
+
+volumes:
+  data:

@@ -74,6 +74,13 @@ audio_dirs:
   clips     : /fm/clips
 playlist_dir: /fm/playlists
 
+# data_dir: where the song history is kept, so that it survives restarts
+#           Needs to be writable. Otherwise the history starts empty each time
+#
+# Defaults to /fm/data
+#
+# data_dir: /fm/data
+
 # 5. Initial Media.
 # The first media to play upon starting the instance
 # Files, Directories, internet radio stations, anything VLC can open. Not YouTube
