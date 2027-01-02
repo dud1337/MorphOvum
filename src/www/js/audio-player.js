@@ -129,8 +129,14 @@ export class AudioPlayer {
     this.playButton.classList.remove('paused-icon', 'reconnecting')
     this.playButton.classList.add('playing-icon')
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
+    this.showOnAir(false)
 
     this.visualizer.stop()
+  }
+
+  // The egg comes alive only while there is sound, not while (re)connecting
+  showOnAir(onAir) {
+    document.body.classList.toggle('on-air', onAir)
   }
 
   openStream() {
@@ -150,6 +156,7 @@ export class AudioPlayer {
     this.audioElement.addEventListener('error', () => this.reconnect())
     this.audioElement.addEventListener('playing', () => {
       this.playButton.classList.remove('reconnecting')
+      if (this.isPlaying) this.showOnAir(true)
     })
 
     // The phone itself can pause and resume the audio, e.g. for a call
@@ -195,6 +202,7 @@ export class AudioPlayer {
     if (!this.isPlaying || this.retryTimer) return
 
     this.playButton.classList.add('reconnecting')
+    this.showOnAir(false)
     // Spread listeners out, so that they don't all return in the same moment
     const delay = this.retryDelay * (0.75 + Math.random() / 2)
     this.retryTimer = setTimeout(() => this.openStream(), delay)
