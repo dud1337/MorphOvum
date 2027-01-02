@@ -21,6 +21,7 @@ from __future__ import print_function
 import os
 import re
 import sys
+import json
 import datetime
 import socket
 import asyncio
@@ -292,6 +293,9 @@ def load_config(config_file=DEFAULT_CONFIG):
     else:
         instance_conf['trusted_proxies'] = int(trusted_proxies)
 
+    # Optional as well. Without this directory the song history is lost on a restart
+    instance_conf['data_dir'] = str(instance_conf.get('data_dir') or '/fm/data')
+
     # hacky port checkin'
     if 'stream_port' in instance_conf and 'io_port' in instance_conf:
         if instance_conf['stream_port'] == instance_conf['io_port']:
@@ -493,6 +497,34 @@ def audio_file_dir_walk(directory, allowed_file_extensions={'mp3', 'wav', 'flac'
     return music_file_list
 
 
+#   The current track and the 100 before it
+HISTORY_LENGTH = 101
+
+def load_history(path):
+    '''Track names saved by save_history, oldest first. Empty if there are none'''
+    try:
+        with open(path) as history_file:
+            history = json.load(history_file)
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as exc:
+        print(f'Could not read the song history, starting a new one: {exc}')
+        return []
+    if not isinstance(history, list) or not all(isinstance(track, str) for track in history):
+        print(f'Could not read the song history, starting a new one: unexpected content in {path}')
+        return []
+    return history[-HISTORY_LENGTH::]
+
+def save_history(path, history):
+    '''Saves track names. Replaces the file in one step, so that stopping halfway can't break it'''
+    try:
+        with open(path + '.tmp', 'w') as history_file:
+            json.dump(history, history_file)
+        os.replace(path + '.tmp', path)
+    except OSError as exc:
+        eprint(f'Could not save the song history: {exc}')
+
+
 ######################################################################
 #
 #   3. Define nofication websockets server class
@@ -616,23 +648,26 @@ class AudioPlayers:
         # 3. Event managers (Song history & websocket notifications)
         self.notification_server = NotificationWebsocketsServer(config_data['trusted_proxies'])
         self.em_music = self.mp_music.get_media_player().event_manager()
-        self.history_music = []
+        self.history_music = load_history(self.history_path('music'))
         self.em_ambience = self.mp_ambience.get_media_player().event_manager()
-        self.history_ambience = []
+        self.history_ambience = load_history(self.history_path('ambience'))
+        if not os.access(config_data['data_dir'], os.W_OK):
+            # stdout, so that it shows up in the output of docker logs
+            print(f"Can't write to {config_data['data_dir']}, so the song history will be lost on a restart")
 
         def media_changed_event(event, self, music_or_ambience):
             '''callback function for event managers to store track history and notify websockets clients of track changes'''
             # update history
             mp = getattr(self, 'mp_' + music_or_ambience)
             history = getattr(self, 'history_' + music_or_ambience)
-            if len(history) == 101:
-                history = history[1::]
-            history.append(media_list_player_get_song(mp))
+            history = history[-(HISTORY_LENGTH - 1)::] + [media_list_player_get_song(mp)]
             setattr(self, 'history_' + music_or_ambience, history)
 
             # set notification server thread to notify
             if self.notification_server.users:
                 setattr(self.notification_server, music_or_ambience + '_change', True)
+
+            save_history(self.history_path(music_or_ambience), history)
 
         self.em_music.event_attach(vlc.EventType.MediaPlayerMediaChanged, media_changed_event, self, 'music')
         self.em_ambience.event_attach(vlc.EventType.MediaPlayerMediaChanged, media_changed_event, self, 'ambience')
@@ -768,6 +803,9 @@ class AudioPlayers:
         # 5. Initialise and start the players
         self.initialise_players()
         self.start_players()
+
+    def history_path(self, music_or_ambience):
+        return os.path.join(self.config_data['data_dir'], f'history_{music_or_ambience}.json')
 
     def initialise_players(self):
         # vaudio

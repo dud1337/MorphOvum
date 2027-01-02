@@ -69,7 +69,11 @@ services:
       - /path/to/your/ambience:/fm/ambience
       - /path/to/your/clips:/fm/clips
       - /path/to/your/playlists:/fm/playlists
+      - data:/fm/data                          # keeps the song history
       # - /path/to/your/config_dir:/fm/conf    # holds a config.yaml, whose password is used instead
+
+volumes:
+  data:
 ```
 The music and ambience directories each need at least one mp3, wav or flac file, or Morph Ovum won't start. To try it
 without your own, use the ones in [`samples`](samples). The playlists directory must be writable by user id 1000 if you
@@ -147,6 +151,10 @@ hash of the set password. See the [API Documentation](#api-documentation) and [Q
       - /path/to/your/ambience:/fm/ambience
       - /path/to/your/clips:/fm/clips
       - /path/to/your/playlists:/fm/playlists
+      - data:/fm/data
+
+volumes:
+  data:
 ```
 **Python config.yaml**
 ```
@@ -155,6 +163,7 @@ audio_dirs:
   ambience  : /path/to/your/ambience
   clips     : /path/to/your/clips
 playlist_dir: /path/to/your/playlists
+data_dir: /path/to/your/data
 ```
 
 | Directory | Purpose |
@@ -163,6 +172,7 @@ playlist_dir: /path/to/your/playlists
 | ambience | Stores your ambience collection (*e.g. rainfall, rivers, wind, etcetera*) |
 | clips | Stores your clips |
 | playlists | Stores your playlists usually consisting of files in `music` directory or network resources |
+| data | Keeps the last 100 songs, so that the song history survives restarts and updates. Optional. If you use a directory of your own instead of a volume, it must be writable by user id 1000 |
 
 Directories are searched for `mp3`, `wav`, `flac`, `m4a`, `ogg` and `opus` files. After adding or deleting files, call
 `music/rescan` or `ambience/rescan` to update what is playing without a restart. The current track keeps playing.
