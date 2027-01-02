@@ -237,15 +237,7 @@ export class AudioPlayer {
     this.volumePercentage.textContent = volume + '%'
     
     // Update icon based on volume level
-    if (volume === 0) {
-      this.volumeIcon.textContent = '🔇'
-    } else if (volume < 33) {
-      this.volumeIcon.textContent = '🔉'
-    } else if (volume < 66) {
-      this.volumeIcon.textContent = '🔊'
-    } else {
-      this.volumeIcon.textContent = '🔊'
-    }
+    this.volumeIcon.dataset.level = volume === 0 ? 'muted' : volume < 33 ? 'low' : 'high'
     
     // Update slider background using CSS variable (works in Firefox)
     const percentage = volume

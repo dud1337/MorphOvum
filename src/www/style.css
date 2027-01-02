@@ -28,6 +28,7 @@
 	--color-accent-green: #a0ff50;
 	--color-accent-green-glow: rgba(160, 255, 80, 0.4);
 	--color-error: #ff6b6b;
+	--color-egg-wave-off: #3a4454;
 	
 	/* Spacing */
 	--spacing-xs: 4px;
@@ -433,7 +434,7 @@ body.player-page {
 }
 
 .egg-wave {
-	stroke: var(--color-border-light);
+	stroke: var(--color-egg-wave-off);
 	stroke-width: 22;
 }
 
@@ -507,7 +508,7 @@ body.player-page {
 
 @keyframes eggWave {
 	0%, 65%, 100% {
-		stroke: var(--color-border-light);
+		stroke: var(--color-egg-wave-off);
 	}
 	15%, 50% {
 		stroke: var(--color-accent-green);
@@ -832,7 +833,9 @@ body.player-page {
 }
 
 #volume-icon {
-	font-size: 26px;
+	display: flex;
+	flex-shrink: 0;
+	color: var(--color-text-tertiary);
 	cursor: pointer;
 	user-select: none;
 	transition: all var(--transition-normal);
@@ -846,6 +849,17 @@ body.player-page {
 	filter: 
 		drop-shadow(0 2px 6px rgba(139, 157, 195, 0.6))
 		drop-shadow(0 0 12px rgba(139, 157, 195, 0.6));
+}
+
+#volume-icon svg {
+	width: 28px;
+	height: 28px;
+}
+
+#volume-icon:not([data-level="muted"]) .volume-cross,
+#volume-icon[data-level="muted"] .volume-wave,
+#volume-icon[data-level="low"] .volume-wave-loud {
+	display: none;
 }
 
 #volume-percentage {

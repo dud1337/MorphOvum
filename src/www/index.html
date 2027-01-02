@@ -83,7 +83,14 @@
           <div id="controls-row">
             <button id="play_button" class="play button playing-icon" aria-label="Play/Pause">&#9654;</button>
             <div id="volume-container">
-              <span id="volume-icon" aria-hidden="true">🔊</span>
+              <span id="volume-icon" data-level="high" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor" stroke="none"/>
+                  <path class="volume-wave" d="M15 9.2a4 4 0 0 1 0 5.6"/>
+                  <path class="volume-wave volume-wave-loud" d="M17.8 6.2a8.2 8.2 0 0 1 0 11.6"/>
+                  <path class="volume-cross" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>
+                </svg>
+              </span>
               <input type="range" id="volume-control" class="slider" min="0" max="100" value="40" step="5" aria-label="Volume control">
               <span id="volume-percentage">40%</span>
               <button id="admin-lock-button" class="admin-lock-icon" aria-label="Admin Controls" title="Admin Controls">
