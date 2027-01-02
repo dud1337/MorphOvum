@@ -28,6 +28,7 @@
 	--color-accent-green: #a0ff50;
 	--color-accent-green-glow: rgba(160, 255, 80, 0.4);
 	--color-error: #ff6b6b;
+	--color-egg-wave-off: #3a4454;
 	
 	/* Spacing */
 	--spacing-xs: 4px;
@@ -390,7 +391,8 @@ body.player-page {
 }
 
 .logo-egg {
-	width: 80px;
+	display: block;
+	width: 112px;
 	height: auto;
 	filter: 
 		drop-shadow(0 0 12px rgba(139, 157, 195, 0.5))
@@ -407,6 +409,110 @@ body.player-page {
 	margin-top: var(--spacing-sm);
 	opacity: 0.8;
 	user-select: none;
+}
+
+/* ===== ELECTRIC EGG ===== */
+/* Still and dark until the radio can be heard, which puts "on-air" on the body */
+.egg {
+	overflow: visible;
+}
+
+.egg path,
+.egg-bolt {
+	transition: fill var(--transition-slow), stroke var(--transition-slow);
+}
+
+.egg-shell {
+	fill: #969ca8;
+}
+
+.egg-wave,
+.egg-bolt {
+	fill: none;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.egg-wave {
+	stroke: var(--color-egg-wave-off);
+	stroke-width: 22;
+}
+
+.egg-bolt {
+	stroke: #4f6f4a;
+	stroke-width: 11;
+}
+
+.egg-bolt-edge {
+	stroke: var(--color-bg-base);
+	stroke-width: 23;
+}
+
+.egg-bolt:not(:first-child) {
+	opacity: 0;
+}
+
+.on-air .egg-shell {
+	fill: var(--color-text-bright);
+}
+
+.on-air .egg-wave,
+.on-air .egg-bolt {
+	stroke: var(--color-accent-green);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.on-air .egg-sweep {
+		animation: eggSweep 2s linear infinite;
+	}
+
+	/* The three bolts take turns, a tenth of a second each */
+	.on-air .egg-bolt {
+		animation: eggCrackle 0.3s step-end infinite;
+	}
+
+	.on-air .egg-bolt:nth-child(2) {
+		animation-delay: -0.2s;
+	}
+
+	.on-air .egg-bolt:nth-child(3) {
+		animation-delay: -0.1s;
+	}
+
+	.on-air .egg-wave {
+		animation: eggWave 2s linear infinite;
+	}
+
+	.on-air .egg-wave-outer {
+		animation-delay: 0.4s;
+	}
+}
+
+@keyframes eggSweep {
+	0%, 100% {
+		transform: translate(0, 50px) scaleX(1);
+	}
+	50% {
+		transform: translate(51px, -55px) scaleX(0.8); /* 51px keeps the narrower bolt centred */
+	}
+}
+
+@keyframes eggCrackle {
+	0% {
+		opacity: 1;
+	}
+	33.4% {
+		opacity: 0;
+	}
+}
+
+@keyframes eggWave {
+	0%, 65%, 100% {
+		stroke: var(--color-egg-wave-off);
+	}
+	15%, 50% {
+		stroke: var(--color-accent-green);
+	}
 }
 
 /* ===== PLAYER CONTENT ===== */
@@ -727,7 +833,9 @@ body.player-page {
 }
 
 #volume-icon {
-	font-size: 26px;
+	display: flex;
+	flex-shrink: 0;
+	color: var(--color-text-tertiary);
 	cursor: pointer;
 	user-select: none;
 	transition: all var(--transition-normal);
@@ -741,6 +849,17 @@ body.player-page {
 	filter: 
 		drop-shadow(0 2px 6px rgba(139, 157, 195, 0.6))
 		drop-shadow(0 0 12px rgba(139, 157, 195, 0.6));
+}
+
+#volume-icon svg {
+	width: 28px;
+	height: 28px;
+}
+
+#volume-icon:not([data-level="muted"]) .volume-cross,
+#volume-icon[data-level="muted"] .volume-wave,
+#volume-icon[data-level="low"] .volume-wave-loud {
+	display: none;
 }
 
 #volume-percentage {
@@ -1412,7 +1531,6 @@ td:last-child {
 .admin-btn-egg {
 	width: 36px;
 	height: 36px;
-	object-fit: contain;
 	filter: drop-shadow(0 0 3px rgba(139, 157, 195, 0.3));
 }
 
@@ -1563,7 +1681,7 @@ td:last-child {
 	}
 	
 	.logo-egg {
-		width: 50px;
+		width: 84px;
 	}
 	
 	.logo-subtitle {
@@ -1612,7 +1730,7 @@ td:last-child {
 	}
 
 	.logo-vertical {
-		gap: var(--spacing-md);
+		gap: var(--spacing-sm);
 	}
 
 	.logo-text {
@@ -1621,7 +1739,7 @@ td:last-child {
 	}
 
 	.logo-egg {
-		width: clamp(36px, 12vw, 50px);
+		width: clamp(50px, 40vw - 78px, 84px);
 	}
 
 	.logo-subtitle {

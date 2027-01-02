@@ -129,8 +129,14 @@ export class AudioPlayer {
     this.playButton.classList.remove('paused-icon', 'reconnecting')
     this.playButton.classList.add('playing-icon')
     if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'
+    this.showOnAir(false)
 
     this.visualizer.stop()
+  }
+
+  // The egg comes alive only while there is sound, not while (re)connecting
+  showOnAir(onAir) {
+    document.body.classList.toggle('on-air', onAir)
   }
 
   openStream() {
@@ -150,6 +156,7 @@ export class AudioPlayer {
     this.audioElement.addEventListener('error', () => this.reconnect())
     this.audioElement.addEventListener('playing', () => {
       this.playButton.classList.remove('reconnecting')
+      if (this.isPlaying) this.showOnAir(true)
     })
 
     // The phone itself can pause and resume the audio, e.g. for a call
@@ -195,6 +202,7 @@ export class AudioPlayer {
     if (!this.isPlaying || this.retryTimer) return
 
     this.playButton.classList.add('reconnecting')
+    this.showOnAir(false)
     // Spread listeners out, so that they don't all return in the same moment
     const delay = this.retryDelay * (0.75 + Math.random() / 2)
     this.retryTimer = setTimeout(() => this.openStream(), delay)
@@ -229,15 +237,7 @@ export class AudioPlayer {
     this.volumePercentage.textContent = volume + '%'
     
     // Update icon based on volume level
-    if (volume === 0) {
-      this.volumeIcon.textContent = '🔇'
-    } else if (volume < 33) {
-      this.volumeIcon.textContent = '🔉'
-    } else if (volume < 66) {
-      this.volumeIcon.textContent = '🔊'
-    } else {
-      this.volumeIcon.textContent = '🔊'
-    }
+    this.volumeIcon.dataset.level = volume === 0 ? 'muted' : volume < 33 ? 'low' : 'high'
     
     // Update slider background using CSS variable (works in Firefox)
     const percentage = volume
